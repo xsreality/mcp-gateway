@@ -19,6 +19,8 @@ export interface MockAuthServer {
   resourceParamSeen: boolean;
   /** Redirect the browser back with error=access_denied instead of a code. */
   denyAuthorization: boolean;
+  /** Set false to serve /mcp without a bearer token. */
+  requireAuth: boolean;
   close(): Promise<void>;
 }
 
@@ -125,7 +127,7 @@ export async function startMockAuthServer(): Promise<MockAuthServer> {
     if (p === "/mcp") {
       const auth = req.headers["authorization"] ?? "";
       const token = auth.startsWith("Bearer ") ? auth.slice(7) : "";
-      if (!tokens.has(token)) {
+      if (as.requireAuth && !tokens.has(token)) {
         res.writeHead(401, {
           "www-authenticate": `Bearer resource_metadata="${as.origin}/.well-known/oauth-protected-resource"`,
         });
@@ -150,6 +152,7 @@ export async function startMockAuthServer(): Promise<MockAuthServer> {
     pkceVerified: false,
     resourceParamSeen: false,
     denyAuthorization: false,
+    requireAuth: true,
     close: () =>
       new Promise<void>((r) => {
         server.closeAllConnections();

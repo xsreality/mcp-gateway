@@ -7,6 +7,7 @@ import type { Config } from "./config.js";
 import type { Logger } from "./log.js";
 import { createUpstreamTransport } from "./upstream.js";
 import { GatewayOAuthProvider, StaleClientError } from "./oauth/provider.js";
+import { CallbackPortInUseError } from "./oauth/callback.js";
 
 /**
  * The gateway transparently relays raw JSON-RPC messages between a local stdio
@@ -49,7 +50,13 @@ export class Gateway {
     // Bind the loopback callback up front: the SDK reads redirect_uri (needing the
     // bound port) during DCR, before redirectToAuthorization runs. Kept open for
     // the session so token-expiry re-auth works without rebinding.
-    await this.provider.callback.listen();
+    try {
+      await this.provider.callback.listen();
+    } catch (err) {
+      // MCP hosts can run several gateways for one server; only a browser login needs the port.
+      if (!(err instanceof CallbackPortInUseError)) throw err;
+      this.log.warn({ port: err.port }, "OAuth callback port in use; a browser login will retry it");
+    }
     await this.upstream.start(); // no network call yet; auth happens on first send
     await this.downstream.start();
     this.log.info({ url: this.config.url.href }, "gateway ready (stdio <-> streamable-http)");

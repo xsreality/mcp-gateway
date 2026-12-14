@@ -86,7 +86,9 @@ browser step with a cached client fails or times out, `provider.authorizationFai
 - **The loopback callback binds at startup**, not lazily. The SDK reads `redirect_uris` (needing the bound
   port) *during DCR*, before the browser step. It stays open for the session so token-expiry re-auth works
   without a port change. The chosen port is persisted (`store.redirectPort`) so the registered `redirect_uri`
-  stays byte-identical across runs (exact-match requirement).
+  stays byte-identical across runs (exact-match requirement). MCP hosts (Claude Desktop) can run several
+  gateways for one server, so a busy port at startup is only a warning: the redirect URL still reports the
+  stored port (token refresh needs it), and only a browser login retries the bind and fails if still busy.
 - **No token passthrough.** Tokens the gateway obtains are for the remote MCP server only; never forward the
   local client's identity as upstream auth, never reuse a token across servers.
 - **Credentials are keyed by canonical URI** (`canonical.ts`). By default (`--credential-store auto`) they

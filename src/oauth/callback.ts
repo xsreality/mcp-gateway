@@ -5,6 +5,13 @@ import type { Logger } from "../log.js";
 
 const CALLBACK_PATH = "/callback";
 
+export class CallbackPortInUseError extends Error {
+  constructor(readonly port: number) {
+    super(`OAuth callback port ${port} is in use by another process (another mcp-gateway for the same server?)`);
+    this.name = "CallbackPortInUseError";
+  }
+}
+
 const SUCCESS_HTML =
   "<!doctype html><meta charset=utf-8><title>Authorized</title>" +
   "<body style='font-family:system-ui;padding:3rem;text-align:center'>" +
@@ -38,7 +45,9 @@ export class CallbackServer {
     // bind in this process so the registered redirect_uri stays stable.
     const target = this.preferredPort ?? this.boundPort ?? 0;
     await new Promise<void>((resolve, reject) => {
-      server.once("error", reject);
+      server.once("error", (err: NodeJS.ErrnoException) =>
+        reject(err.code === "EADDRINUSE" ? new CallbackPortInUseError(target) : err),
+      );
       server.listen(target, "127.0.0.1", resolve);
     });
     this.server = server;
@@ -47,9 +56,11 @@ export class CallbackServer {
     return this.boundPort;
   }
 
+  /** The bound port, or else the preferred one: token refresh needs the registered redirect_uri without a listener. */
   get port(): number {
-    if (this.boundPort === undefined) throw new Error("callback server not listening");
-    return this.boundPort;
+    const port = this.boundPort ?? this.preferredPort;
+    if (port === undefined) throw new Error("callback server not listening");
+    return port;
   }
 
   get redirectUrl(): string {
